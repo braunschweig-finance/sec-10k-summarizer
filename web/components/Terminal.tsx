@@ -313,7 +313,7 @@ export default function Terminal() {
 
       <footer className="gutter mx-auto flex max-w-6xl flex-wrap justify-between gap-4 border-t border-line py-8 text-sm text-muted">
         <span>Built by Jacob Braunschweig · Data from SEC EDGAR</span>
-        <span className="font-mono text-xs">Numbers: Python · Memo: Gemini</span>
+        <span className="font-mono text-xs">Numbers: Python · Memo: ISU ilstu-coder</span>
       </footer>
     </main>
   );
@@ -324,7 +324,7 @@ const STEPS = [
   { form: "XBRL", title: "Match exact line items", body: "Each ratio input comes from a named XBRL concept in the latest fiscal year, never a guess." },
   { form: "Python", title: "Compute the ratios", body: "Plain Python does the math, so the same filing always gives the same answer." },
   { form: "DEF 14A", title: "Read the proxy", body: "The proxy text is searched for board, pay and clawback topics, with the sentence quoted as proof." },
-  { form: "Gemini", title: "Write the memo", body: "AI only writes prose, from the numbers and quotes above. It never produces a figure." },
+  { form: "ISU AI", title: "Write the memo", body: "AI only writes prose, from the numbers and quotes above. It never produces a figure." },
 ];
 
 /** "How it works": the order is the real pipeline order, and the line draws as you scroll. */

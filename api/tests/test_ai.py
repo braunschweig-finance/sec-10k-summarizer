@@ -15,7 +15,7 @@ import pytest
 import ai_client
 import governance_policies as gp
 
-AI_VARS = ["AI_PROVIDER", "AI_BASE_URL", "AI_MODEL", "AI_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]
+AI_VARS = ["AI_PROVIDER", "AI_BASE_URL", "AI_MODEL", "AI_MEMO_MODEL", "AI_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]
 
 
 @pytest.fixture(autouse=True)
@@ -210,3 +210,29 @@ def test_claude_through_a_proxy_gets_a_plain_request(monkeypatch):
     ai_client.chat("hi", json_mode=True)
     assert set(sent["body"]) == {"model", "messages", "response_format"}
     assert sent["body"]["messages"][-1]["content"] == "hi"
+
+
+def test_memo_uses_ilstu_coder_on_isu(monkeypatch):
+    # Jacob, 2026-12-11: the AI Memo runs on ISU's ilstu-coder, while the other AI tabs keep AI_MODEL (claude-sonnet)
+    monkeypatch.setenv("AI_BASE_URL", "https://llm-proxy.ilstu.edu")
+    monkeypatch.setenv("AI_MODEL", "claude-sonnet")
+    assert ai_client.memo_model() == "ilstu-coder"
+    assert ai_client.describe()["memo_model"] == "ilstu-coder"
+    sent = fake_server(monkeypatch, "memo")
+    r = ai_client.chat("write", model=ai_client.memo_model())
+    assert sent["body"]["model"] == "ilstu-coder" and r["model"] == "ilstu-coder"
+    assert "reasoning_effort" in sent["body"]         # a Qwen-style model: asked to think less
+    ai_client.chat("other tab")
+    assert sent["body"]["model"] == "claude-sonnet"   # other tabs unchanged
+    monkeypatch.setenv("AI_MEMO_MODEL", "claude-haiku-4-5")
+    assert ai_client.memo_model() == "claude-haiku-4-5"
+
+
+def test_memo_model_elsewhere_follows_ai_model(monkeypatch):
+    monkeypatch.setenv("AI_BASE_URL", "https://gpu.example.edu/v1")
+    monkeypatch.setenv("AI_MODEL", "qwen3-4b")
+    assert ai_client.memo_model() is None
+    assert ai_client.describe()["memo_model"] == "qwen3-4b"
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    assert ai_client.memo_model() is None

@@ -8,6 +8,7 @@ Settings (environment variables):
   AI_BASE_URL   The OpenAI-compatible address, e.g. a university GPU server. Optional for the named providers.
   AI_MODEL      Model name. Optional for lmstudio/ollama: the first model the server lists is used.
   AI_API_KEY    Key for the server, if it needs one (LM Studio and Ollama don't).
+  AI_MEMO_MODEL Model for the AI Memo only. Blank: "ilstu-coder" on ISU's server (free to ISU), otherwise AI_MODEL.
 
 LM Studio, Ollama, vLLM (what most university GPU servers run) and OpenAI all speak the same "chat completions"
 format, so one code path covers all of them. Gemini keeps Google's own library, which the live site already uses.
@@ -49,12 +50,21 @@ def settings():
     return {"provider": provider, "base_url": base_url, "api_key": api_key, "model": model}
 
 
+def memo_model():
+    """The model the AI Memo uses. ISU's free coding model by default on ISU's server, so the long memo doesn't
+    spend ISU's paid Claude budget; AI_MEMO_MODEL overrides it. None means the normal AI_MODEL."""
+    s = settings()
+    if s["provider"] == "gemini":
+        return None
+    return os.environ.get("AI_MEMO_MODEL") or ("ilstu-coder" if "ilstu.edu" in s["base_url"] else None)
+
+
 def describe(list_models=False):
     """Where the AI runs, for the /api/ai-status page. Never includes the key. With list_models, also the models the
     server offers, so a faster or non-thinking one can be picked for AI_MODEL."""
     s = settings()
     out = {"provider": s["provider"], "base_url": s["base_url"] or None, "model": s["model"] or None,
-           "has_key": bool(s["api_key"])}
+           "has_key": bool(s["api_key"]), "memo_model": memo_model() or s["model"] or None}
     if list_models and s["base_url"]:
         try:
             r = httpx.get(f"{s['base_url']}/models", headers=_headers(s), timeout=10)
@@ -65,10 +75,12 @@ def describe(list_models=False):
     return out
 
 
-def chat(prompt, system=None, json_mode=False, max_tokens=None):
+def chat(prompt, system=None, json_mode=False, max_tokens=None, model=None):
     """Sends one prompt and returns {"text", "usage", "model", "provider"}. Temperature 0, so the same filing gives
-    the same answer each time."""
+    the same answer each time. model overrides AI_MODEL for this one call."""
     s = settings()
+    if model:
+        s["model"] = model
     if s["provider"] == "gemini":
         return _gemini(s, prompt, system)
     if not s["base_url"]:
