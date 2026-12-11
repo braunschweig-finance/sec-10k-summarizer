@@ -3,40 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, motion, useInView, useReducedMotion } from "motion/react";
 
-/** Slow drifting glow behind the hero. Pure decoration. */
-export function Aurora() {
-  const reduce = useReducedMotion();
-  const blobs = [
-    { c: "var(--color-violet)", size: 520, x: [-80, 60, -80], y: [-40, 30, -40], left: "8%", top: "-10%", o: 0.32 },
-    { c: "var(--color-brass)", size: 440, x: [40, -50, 40], y: [20, -30, 20], left: "55%", top: "-5%", o: 0.22 },
-    { c: "var(--color-teal)", size: 380, x: [0, 70, 0], y: [30, -10, 30], left: "30%", top: "25%", o: 0.18 },
-  ];
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      {blobs.map((b, i) => (
-        <motion.div
-          key={i}
-          className="absolute rounded-full"
-          style={{ width: b.size, height: b.size, left: b.left, top: b.top, background: b.c, opacity: b.o, filter: "blur(110px)" }}
-          animate={reduce ? undefined : { x: b.x, y: b.y }}
-          transition={{ duration: 18 + i * 4, repeat: Infinity, ease: "easeInOut" }}
-        />
-      ))}
-      {/* faint ledger grid */}
-      <div
-        className="absolute inset-0 opacity-[0.07]"
-        style={{
-          backgroundImage:
-            "linear-gradient(var(--color-paper) 1px, transparent 1px), linear-gradient(90deg, var(--color-paper) 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
-          maskImage: "radial-gradient(ellipse at 50% 20%, black 20%, transparent 70%)",
-          WebkitMaskImage: "radial-gradient(ellipse at 50% 20%, black 20%, transparent 70%)",
-        }}
-      />
-    </div>
-  );
-}
-
 /** Headline that rises in word by word on load. */
 export function WordReveal({ text, accent }: { text: string; accent?: string }) {
   const words = text.split(" ");

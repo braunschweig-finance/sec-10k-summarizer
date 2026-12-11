@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "motion/react";
 import type { Report } from "@/lib/types";
 import { API_URL, fetchGovernance, fetchPayEfficiency, fetchReport, fetchRisks, fetchTrends } from "@/lib/api";
-import { Aurora, TickerTape, WordReveal } from "./fx";
+import { TickerTape, WordReveal } from "./fx";
 import { GovernancePanel, MemoPanel, RatiosPanel, StatementsPanel } from "./panels";
 import { ComparePanel, ExportButtons, TrendsPanel } from "./features";
 import { SummaryPanel } from "./summary";
@@ -12,22 +12,19 @@ import { AskFilingPanel, EarningsTonePanel } from "./ai_tools";
 import { FairValuePanel } from "./valuation";
 import { GradePanel } from "./grade";
 import { AlertsPanel } from "./alerts";
+import { VerdictCard } from "./verdict";
 import { QUICK } from "@/lib/tickers";
 
-const TABS = [
-  { id: "ratios", label: "Ratios" },
-  { id: "grade", label: "Grade" },
-  { id: "value", label: "Fair Value" },
-  { id: "trends", label: "Trends" },
-  { id: "compare", label: "Compare" },
-  { id: "summary", label: "10-K Summary" },
-  { id: "statements", label: "Statements" },
-  { id: "governance", label: "Governance" },
-  { id: "alerts", label: "Red Flags & Insiders" },
-  { id: "tone", label: "Earnings Tone" },
-  { id: "ask", label: "Ask the 10-K" },
-  { id: "memo", label: "AI Memo" },
+// Twelve views in five groups, so the top bar fits a phone without sideways scrolling.
+const GROUPS = [
+  { id: "overview", label: "Overview", tabs: [{ id: "grade", label: "Grade" }, { id: "ratios", label: "Ratios" }] },
+  { id: "value", label: "Value", tabs: [{ id: "value", label: "Fair Value" }, { id: "trends", label: "Trends" }, { id: "compare", label: "Compare" }] },
+  { id: "financials", label: "Financials", tabs: [{ id: "statements", label: "Statements" }, { id: "summary", label: "10-K Summary" }] },
+  { id: "risk", label: "Risk", tabs: [{ id: "alerts", label: "Red Flags & Insiders" }, { id: "governance", label: "Governance" }] },
+  { id: "ai", label: "AI", tabs: [{ id: "tone", label: "Earnings Tone" }, { id: "ask", label: "Ask the 10-K" }, { id: "memo", label: "AI Memo" }] },
 ] as const;
+type TabItem = (typeof GROUPS)[number]["tabs"][number];
+const TABS: readonly TabItem[] = GROUPS.flatMap((g): readonly TabItem[] => g.tabs);
 type TabId = (typeof TABS)[number]["id"];
 
 
@@ -36,7 +33,7 @@ export default function Terminal() {
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>("ratios");
+  const [tab, setTab] = useState<TabId>("grade");
   const [slow, setSlow] = useState(false);
   const current = useRef(0);
 
@@ -66,7 +63,7 @@ export default function Terminal() {
       const r = await fetchReport(t);
       if (!isCurrent()) return;
       setReport(r);
-      setTab("ratios");
+      setTab(r.sample ? "ratios" : "grade");
       // Check again inside the updater: React may apply it after a newer load starts.
       const update = (patch: Partial<Report>) => {
         if (!isCurrent()) return;
@@ -112,7 +109,6 @@ export default function Terminal() {
     <main className="min-h-screen">
       {/* HERO */}
       <section className="relative overflow-hidden">
-        <Aurora />
         <div className="gutter relative mx-auto flex max-w-6xl flex-col gap-8 pt-16 pb-12 sm:pt-24">
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center gap-3">
             <span className="flex items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1 font-mono text-xs text-muted backdrop-blur">
@@ -132,7 +128,7 @@ export default function Terminal() {
           </motion.div>
 
           <h1 className="max-w-4xl text-5xl leading-[0.95] font-extrabold tracking-tight sm:text-7xl">
-            <WordReveal text="Read any company's filings like an analyst." accent="analyst." />
+            <WordReveal text="Read any company's filings like an analyst." />
           </h1>
           <motion.p
             initial={{ opacity: 0 }}
@@ -154,8 +150,7 @@ export default function Terminal() {
             className="flex max-w-xl flex-col gap-3"
           >
             <div className="group relative rounded-2xl p-px">
-              <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-brass via-violet to-teal opacity-50 blur-sm transition-opacity group-focus-within:opacity-100" />
-              <div className="relative flex items-center gap-2 rounded-2xl bg-ink p-2">
+              <div className="relative flex items-center gap-2 rounded-2xl border border-line bg-ink p-2 transition-colors group-focus-within:border-brass">
                 <label htmlFor="ticker" className="pl-3 font-mono text-sm text-muted">
                   $
                 </label>
@@ -265,22 +260,42 @@ export default function Terminal() {
                 <p className="rounded-xl border border-brass/30 bg-brass/10 px-4 py-3 text-sm text-brass">{report.sample.note}</p>
               )}
 
-              <div role="tablist" className="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-panel p-1">
-                {TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    role="tab"
-                    aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id)}
-                    className={`relative flex-1 rounded-xl px-4 py-2.5 text-sm whitespace-nowrap transition-colors ${tab === t.id ? "text-ink" : "text-muted hover:text-paper"}`}
-                  >
-                    {tab === t.id && (
-                      <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-xl bg-brass" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
-                    )}
-                    <span className="relative font-medium">{t.label}</span>
-                  </button>
-                ))}
-              </div>
+              <VerdictCard report={report} go={setTab} />
+
+              <nav aria-label="Company views" className="flex flex-col gap-2">
+                <div role="tablist" className="grid grid-cols-5 gap-1 rounded-2xl border border-line bg-panel p-1">
+                  {GROUPS.map((g) => {
+                    const active = g.tabs.some((t) => t.id === tab);
+                    return (
+                      <button
+                        key={g.id}
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => !active && setTab(g.tabs[0].id)}
+                        className={`relative rounded-xl px-1 py-2.5 text-xs whitespace-nowrap transition-colors sm:px-4 sm:text-sm ${active ? "text-ink" : "text-muted hover:text-paper"}`}
+                      >
+                        {active && (
+                          <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-xl bg-brass" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
+                        )}
+                        <span className="relative font-medium">{g.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div role="tablist" aria-label="Views in this group" className="flex flex-wrap gap-1">
+                  {GROUPS.find((g) => g.tabs.some((t) => t.id === tab))!.tabs.map((t) => (
+                    <button
+                      key={t.id}
+                      role="tab"
+                      aria-selected={tab === t.id}
+                      onClick={() => setTab(t.id)}
+                      className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${tab === t.id ? "border-brass text-paper" : "border-line text-muted hover:text-paper"}`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </nav>
 
               <AnimatePresence mode="wait">
                 <motion.div
@@ -341,7 +356,7 @@ function Pipeline() {
         <ol ref={ref} className="relative grid gap-6 md:grid-cols-5">
           <motion.div
             aria-hidden
-            className="absolute top-4 left-4 hidden h-px origin-left bg-gradient-to-r from-brass via-violet to-teal md:block"
+            className="absolute top-4 left-4 hidden h-px origin-left bg-brass/60 md:block"
             style={{ right: "1rem" }}
             initial={{ scaleX: 0 }}
             animate={{ scaleX: inView ? 1 : 0 }}
