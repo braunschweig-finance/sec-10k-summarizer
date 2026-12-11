@@ -368,7 +368,7 @@ def memo_prompt(r):
     """
 
 
-# Finished memos, keyed by ticker + the filings they were written from, so a repeat request skips Gemini.
+# Finished memos, keyed by ticker + the filings they were written from, so a repeat request skips the AI.
 # A new 10-K or proxy gives a new key. In memory only, so a restart clears it.
 _memos = OrderedDict()
 _memos_lock = threading.Lock()
@@ -391,7 +391,7 @@ def memo(req: MemoRequest):
     report = full_report(req.ticker)
     ai = ai_client.describe()
     # The model is part of the key, so switching where the AI runs doesn't serve an old model's memo
-    key = memo_key(report) + (ai["provider"], ai["model"])
+    key = memo_key(report) + (ai["provider"], ai["memo_model"])
 
     with _memos_lock:
         key_lock = _memo_key_locks.setdefault(key, threading.Lock())
@@ -413,10 +413,14 @@ def memo(req: MemoRequest):
 
 def write_memo(report):
     try:
-        reply = ai_client.chat(memo_prompt(report))
+        reply = ai_client.chat(memo_prompt(report), model=ai_client.memo_model())
     except ai_client.AIError as e:
         raise HTTPException(429 if e.busy else 503, str(e))
-    return {"text": reply["text"], "usage": reply["usage"], "model": reply["model"]}
+    # A thinking model (ilstu-coder) may put its reasoning in <think> tags before the memo; only the memo is shown
+    text = re.sub(r"<think>.*?(</think>|$)", "", reply["text"] or "", flags=re.DOTALL).strip()
+    if not text:
+        raise HTTPException(503, "The AI sent back an empty memo. Try again in a minute.")
+    return {"text": text, "usage": reply["usage"], "model": reply["model"]}
 
 
 @app.get("/api/grade/{ticker}")

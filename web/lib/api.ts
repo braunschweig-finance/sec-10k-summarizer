@@ -90,8 +90,8 @@ export async function downloadExport(ticker: string, kind: "xlsx" | "pdf" | "csv
   saveBlob(await res.blob(), `${ticker}_SEC_Terminal.${kind}`);
 }
 
-export async function fetchMemo(ticker: string): Promise<{ text: string; usage: { input: number; output: number } | null }> {
-  if (!API_URL) throw new Error("The memo uses Gemini through the API, so it turns on once the API is online.");
+export async function fetchMemo(ticker: string): Promise<{ text: string; usage: { input: number; output: number } | null; model?: string }> {
+  if (!API_URL) throw new Error("The memo uses ISU's AI server through the API, so it turns on once the API is online.");
   const res = await callApi(`/api/memo`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

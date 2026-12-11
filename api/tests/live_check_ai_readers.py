@@ -78,6 +78,15 @@ def check_live(t):
             print(f"    {r.text[:300]}")
     except httpx.HTTPError as e:
         print(f"  tone failed after {time.time() - started:.0f}s: {e!r}")
+    started = time.time()
+    try:
+        r = httpx.post(f"{LIVE}/api/memo", json={"ticker": t}, timeout=600)
+        b = r.json()
+        print(f"  memo {r.status_code} in {time.time() - started:.1f}s  model={b.get('model')} cached={b.get('cached')} "
+              f"usage={b.get('usage')}")
+        print(f"    {str(b.get('text') or b.get('detail'))[:400]!r}")
+    except (httpx.HTTPError, ValueError) as e:
+        print(f"  memo failed after {time.time() - started:.0f}s: {e!r}")
     for q in QUESTIONS[:2]:
         started = time.time()
         try:
