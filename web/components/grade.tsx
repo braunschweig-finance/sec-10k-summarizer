@@ -11,7 +11,7 @@ const cache = new Map<string, Grade>();
 const pct = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "N/A" : `${n.toFixed(d)}%`);
 const usdM = (n: number | null | undefined) => (n === null || n === undefined ? "N/A" : `$${(n / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })}M`);
 
-const LETTER_STYLE: Record<string, string> = {
+export const LETTER_STYLE: Record<string, string> = {
   A: "border-teal/50 text-teal",
   B: "border-teal/30 text-teal",
   C: "border-line text-paper",
@@ -19,23 +19,38 @@ const LETTER_STYLE: Record<string, string> = {
   F: "border-rose/50 text-rose",
 };
 
-export function GradePanel({ report }: { report: Report }) {
+/** One fetch per company, shared by the Grade tab and the verdict card. */
+const pending = new Map<string, Promise<Grade>>();
+export function useGrade(report: Report) {
   const [data, setData] = useState<Grade | null>(cache.get(report.ticker) ?? null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (cache.has(report.ticker) || report.sample) return;
+    if (report.sample) return;
+    const hit = cache.get(report.ticker);
+    setData(hit ?? null);
+    setError(null);
+    if (hit) return;
     let live = true;
-    fetchGrade(report.ticker)
-      .then((g) => {
+    let p = pending.get(report.ticker);
+    if (!p) {
+      p = fetchGrade(report.ticker).then((g) => {
         cache.set(report.ticker, g);
-        if (live) setData(g);
-      })
-      .catch((e) => live && setError((e as Error).message));
+        return g;
+      });
+      p.finally(() => pending.delete(report.ticker)).catch(() => {});
+      pending.set(report.ticker, p);
+    }
+    p.then((g) => live && setData(g)).catch((e) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
   }, [report.ticker, report.sample]);
+  return { data, error };
+}
+
+export function GradePanel({ report }: { report: Report }) {
+  const { data, error } = useGrade(report);
 
   if (report.sample) return <p className="text-sm text-muted">The overall grade turns on once the API is online.</p>;
   if (error) return <p className="rounded-xl border border-rose/30 bg-rose/10 px-4 py-3 text-sm text-rose">Grade: {error}</p>;
