@@ -66,8 +66,9 @@ def press_release_url(filing):
 
 
 CALL_WINDOW_DAYS = 7
-CALL_TEXT = re.compile(r"\b(?:transcript|prepared remarks|conference call remarks|earnings call|"
-                       r"question[- ]and[- ]answer session|operator:)", re.IGNORECASE)
+# Strict on purpose: "earnings call" alone also appears in financial supplements that only mention the call
+CALL_TEXT = re.compile(r"\b(?:transcript|prepared (?:remarks|comments)|question[- ]and[- ]answer session)\b|^\s*operator\s*:",
+                       re.IGNORECASE | re.MULTILINE)
 CALL_SCAN_CHARS = 4000
 MAX_CALL_EXHIBITS = 3
 
@@ -210,7 +211,7 @@ def releases(ticker):
         both = narrative(text, NARRATIVE_CHARS // 2) + "\n" + narrative(call, NARRATIVE_CHARS // 2) if call else narrative(text)
         out[key] = {"accession": f["accession"], "filed": f["filed"], "period": f["period"], "url": url,
                     "filing_url": f"{filing_text.folder(f['cik'], f['accession'])}/{f['accession']}-index.htm",
-                    "call_url": call_url, "source": "press release + earnings call" if call else "press release",
+                    "call_url": call_url, "call_start": (call or "")[:300], "source": "press release + earnings call" if call else "press release",
                     "text": text + ("\n" + call if call else ""), "narrative": both, "word_check": word_check(both)}
     if not out["latest"]["url"]:
         raise sec_core.DataUnavailable(f"{company.name}'s latest earnings 8-K has no press release exhibit (Exhibit 99).")
