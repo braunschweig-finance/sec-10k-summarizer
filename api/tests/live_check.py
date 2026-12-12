@@ -158,6 +158,19 @@ def main():
         print(f"pay efficiency: {secs:.1f}s, peak {mb:.0f} MB; tsr by year:",
               [(h["fy_end"], h.get("tsr"), h.get("peer_tsr")) for h in hist] if hist else pe)
 
+        # Cash-quality metrics: print every input so the math can be redone by hand from the filing
+        fund, secs, _ = in_child(sec_core.get_valuation_inputs, t)
+        fund = fund.get("ok")
+        if fund:
+            import quality
+            q = quality.metrics(fund, 100.0, datetime.date.today())  # $100 placeholder price: only the buyback yield uses it
+            print(f"quality ({secs:.1f}s), FY{q.get('fiscal_year')}:")
+            for m in q.get("metrics", []):
+                extra = {k: m[k] for k in ("tax_rate", "invested_capital", "ebitda", "debt", "market_cap") if k in m}
+                print(f"   {m['metric']}: {m['value']} {m['note'] or ''} {extra}")
+                for i in m["inputs"]:
+                    print(f"      {i['name']}: {i['value']:,.0f} {i['concept']} {i['accn']}")
+
     for t in ["ZZZZQ", "TSM", "SPY"]:
         print(f"\n{t}: company ->", in_child(sec_core.get_financial_report, t)[0])
 

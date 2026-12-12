@@ -25,6 +25,7 @@ import export
 import grade
 import governance_policies
 import insiders
+import quality
 import prebuilt
 import prices
 import red_flags
@@ -181,7 +182,12 @@ def cached_fundamentals(ticker):
     return _lookup("fundamentals", "Valuation inputs", sec_core.get_valuation_inputs, ticker)
 
 
-CACHES = (cached_financials, cached_governance, cached_pay_efficiency, cached_trends, cached_risks, cached_fundamentals,
+@lru_cache(maxsize=64)
+def cached_quality_inputs(ticker):
+    return _timed("Cash quality inputs", ticker, lambda t: isolated(sec_core.get_valuation_inputs, t))
+
+
+CACHES = (cached_quality_inputs, cached_financials, cached_governance, cached_pay_efficiency, cached_trends, cached_risks, cached_fundamentals,
           cached_red_flags, cached_insiders)
 
 
@@ -328,6 +334,25 @@ def fair_value(ticker: str):
             raise HTTPException(502, f"Yahoo Finance didn't return a share price for {t}, so it can't be compared with a fair value.")
         price, day, price_note = row["price"], row["price_date"], "Yahoo Finance didn't answer just now, so this is the close from the weekly data build."
     return valuation.report(fund, price, day, universe, price_note)
+
+
+@app.get("/api/quality/{ticker}")
+def cash_quality(ticker: str):
+    """FCF margin, ROIC, debt/EBITDA and buyback yield from the latest 10-K (quality.py)."""
+    fund = lookup(cached_fundamentals, ticker)
+    if fund.get("years") and "Operating Cash Flow" not in fund["years"][-1]["values"]:
+        # Ready-made data built before these lines were added: read the 10-K live until the next weekly build
+        fund = lookup(cached_quality_inputs, ticker)
+    t = fund["ticker"]
+    price, day = latest_close(t)
+    price_note = "Latest close from Yahoo Finance, as traded."
+    if price is None:
+        universe = valuation.load(prebuilt.valuation_path()) or {"rows": []}
+        row = next((r for r in universe["rows"] if r["ticker"] == t), None)
+        if not row:
+            raise HTTPException(502, f"Yahoo Finance didn't return a share price for {t}, so the buyback yield can't be worked out.")
+        price, day, price_note = row["price"], row["price_date"], "Yahoo Finance didn't answer just now, so this is the close from the weekly data build."
+    return {**quality.metrics(fund, price, day), "price_note": price_note}
 
 
 def full_report(ticker):
@@ -507,7 +532,7 @@ def memo_docx(req: DocxRequest):
 def export_data(ticker):
     """Everything the export files show, from the same cached lookups as the page. A part that fails is left out and noted."""
     data = {"report": company(ticker), "notes": []}
-    for key, fn in [("pay_efficiency", pay_efficiency), ("trends", trends)]:
+    for key, fn in [("pay_efficiency", pay_efficiency), ("trends", trends), ("quality", cash_quality)]:
         try:
             data[key] = fn(ticker)
         except HTTPException as e:

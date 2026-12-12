@@ -14,6 +14,7 @@ import { GradePanel } from "./grade";
 import { AlertsPanel } from "./alerts";
 import { VerdictCard } from "./verdict";
 import { WatchButton } from "./WatchButton";
+import { QualityCards } from "./quality";
 import { QUICK } from "@/lib/tickers";
 
 // Twelve views in five groups, so the top bar fits a phone without sideways scrolling.
@@ -307,7 +308,12 @@ export default function Terminal() {
                   exit={{ opacity: 0, x: -16 }}
                   transition={{ duration: 0.25 }}
                 >
-                  {tab === "ratios" && <RatiosPanel report={report} />}
+                  {tab === "ratios" && (
+                    <div className="flex flex-col gap-10">
+                      <RatiosPanel report={report} />
+                      <QualityCards report={report} />
+                    </div>
+                  )}
                   {tab === "grade" && <GradePanel report={report} />}
                   {tab === "value" && <FairValuePanel report={report} />}
                   {tab === "trends" && <TrendsPanel report={report} />}
