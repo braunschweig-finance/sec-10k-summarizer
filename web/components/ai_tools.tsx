@@ -8,7 +8,10 @@ import { API_URL, callApi, errorText } from "@/lib/api";
 // ---------- API shapes (kept here so other features' type files stay untouched) ----------
 
 type WordCheck = { words: number; confident_per_1000: number; cautious_per_1000: number };
-type Release = { accession: string; filed: string; period: string; url: string | null; filing_url: string; word_check: WordCheck };
+type Release = {
+  accession: string; filed: string; period: string; url: string | null; filing_url: string; word_check: WordCheck;
+  call_url?: string | null; source?: string;
+};
 type Quoted = { latest_quote: string; prior_quote: string; latest_verified: boolean | null; prior_verified: boolean | null; verified: boolean };
 type Shift = Quoted & { topic: string; direction: "more confident" | "less confident" | "about the same"; why: string };
 type Tone = {
@@ -131,8 +134,9 @@ export function EarningsTonePanel({ report }: { report: Report }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="max-w-2xl text-sm text-muted">
-        Compares the latest quarterly earnings press release (8-K, Exhibit 99.1) with the one before it: does management sound more or less
-        confident, and did guidance change? Every quote is checked word for word against the release it came from.
+        Compares the latest quarterly earnings press release (8-K, Exhibit 99.1) with the one before it, plus the earnings call transcript or
+        prepared remarks when the company filed them with SEC: does management sound more or less confident, and did guidance change? Every
+        quote is checked word for word against the filing it came from.
       </p>
       {!t && (
         <div>
@@ -157,9 +161,18 @@ export function EarningsTonePanel({ report }: { report: Report }) {
 function ReleaseLink({ label, r }: { label: string; r: Release | null }) {
   if (!r) return null;
   return (
-    <a href={r.url || r.filing_url} target="_blank" rel="noreferrer" className="rounded-full border border-line px-3 py-1.5 text-xs hover:border-brass">
-      {label}: filed <span className="font-mono">{r.filed}</span> ↗
-    </a>
+    <>
+      <a href={r.url || r.filing_url} target="_blank" rel="noreferrer" className="rounded-full border border-line px-3 py-1.5 text-xs hover:border-brass">
+        {label}: filed <span className="font-mono">{r.filed}</span> ↗
+      </a>
+      {r.call_url ? (
+        <a href={r.call_url} target="_blank" rel="noreferrer" className="rounded-full border border-teal/40 px-3 py-1.5 text-xs text-teal hover:border-teal">
+          {label}: call transcript ↗
+        </a>
+      ) : (
+        <span className="rounded-full border border-line px-3 py-1.5 text-xs text-muted">{label}: no call transcript filed, press release only</span>
+      )}
+    </>
   );
 }
 

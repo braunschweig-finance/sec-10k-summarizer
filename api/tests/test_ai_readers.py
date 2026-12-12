@@ -195,3 +195,32 @@ def test_html_text_same_in_small_pieces():
     assert whole == "Revenue rose 10% to $5.0 billion.\n2027 $ 1,500\nCafé & more"
     for size in (1, 3, 7, 16, 64):
         assert filing_text.html_text(None, (html[i:i + size] for i in range(0, len(html), size))) == whole
+
+
+def test_call_transcript_found_in_same_or_next_week_8k():
+    subs = [
+        {"form": "8-K", "accession": "B", "filed": "2026-02-05", "items": "7.01", "cik": 1},
+        {"form": "8-K", "accession": "A", "filed": "2026-02-01", "items": "2.02,9.01", "cik": 1},
+        {"form": "8-K", "accession": "OLD", "filed": "2026-01-10", "items": "7.01", "cik": 1},
+    ]
+    docs = {"A": [("EX-99.1", "https://x/a991.htm"), ("EX-99.2", "https://x/a992.htm")],
+            "B": [("EX-99.1", "https://x/b991.htm")], "OLD": [("EX-99.1", "https://x/old.htm")]}
+    texts = {"https://x/a992.htm": "Supplemental financial tables only.",
+             "https://x/b991.htm": "Fourth Quarter Earnings Call Transcript\nOperator: Good morning.",
+             "https://x/old.htm": "Q3 earnings call transcript"}
+    fetched = []
+
+    def fetch(u):
+        fetched.append(u)
+        return texts[u]
+
+    text, url = et.call_text(subs, subs[1], "https://x/a991.htm", fetch=fetch, list_docs=lambda cik, a: docs[a])
+    assert url == "https://x/b991.htm" and "Operator" in text
+    assert "https://x/a991.htm" not in fetched and "https://x/old.htm" not in fetched  # press release and older 8-Ks skipped
+
+
+def test_no_call_transcript_means_press_release_only():
+    subs = [{"form": "8-K", "accession": "A", "filed": "2026-02-01", "items": "2.02", "cik": 1}]
+    text, url = et.call_text(subs, subs[0], "https://x/a991.htm", fetch=lambda u: "tables",
+                             list_docs=lambda cik, a: [("EX-99.1", "https://x/a991.htm"), ("EX-99.2", "https://x/a992.htm")])
+    assert (text, url) == (None, None)
