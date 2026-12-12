@@ -491,7 +491,7 @@ function GovernanceNumbers({ m, bench, proxyUrl }: { m: GovernanceMetrics; bench
 }
 
 export function MemoPanel({ report }: { report: Report }) {
-  const [state, setState] = useState<{ loading: boolean; error?: string; text?: string; usage?: { input: number; output: number } | null; model?: string }>({
+  const [state, setState] = useState<{ loading: boolean; error?: string; text?: string; usage?: { input: number; output: number } | null; model?: string; fallback?: string | null }>({
     loading: false,
   });
 
@@ -499,7 +499,7 @@ export function MemoPanel({ report }: { report: Report }) {
     setState({ loading: true });
     try {
       const memo = await fetchMemo(report.ticker);
-      setState({ loading: false, text: memo.text, usage: memo.usage, model: memo.model });
+      setState({ loading: false, text: memo.text, usage: memo.usage, model: memo.model, fallback: memo.fallback });
     } catch (e) {
       setState({ loading: false, error: (e as Error).message });
     }
@@ -509,7 +509,7 @@ export function MemoPanel({ report }: { report: Report }) {
     <div className="flex flex-col gap-5">
       <p className="max-w-2xl text-sm text-muted">
         ISU&apos;s AI server (the ilstu-coder model) writes an investment committee memo from the ratios and proxy passages above, and only from
-        those. Download it as a Word or text file.
+        those. If it takes longer than about 2½ minutes, the site&apos;s main ISU model writes it instead. Download it as a Word or text file.
       </p>
       <div>
         <motion.button
@@ -543,7 +543,7 @@ export function MemoPanel({ report }: { report: Report }) {
           </pre>
           {(state.usage || state.model) && (
             <p className="font-mono text-xs text-muted">
-              {state.model && <>Written by {state.model}</>}
+              {state.model && <>Written by {state.model}{state.fallback && ` (${state.fallback})`}</>}
               {state.model && state.usage && " · "}
               {state.usage && <>Tokens used: {state.usage.input} in, {state.usage.output} out</>}
             </p>

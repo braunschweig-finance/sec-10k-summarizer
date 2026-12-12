@@ -236,3 +236,33 @@ def test_memo_model_elsewhere_follows_ai_model(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "g")
     monkeypatch.setenv("AI_PROVIDER", "gemini")
     assert ai_client.memo_model() is None
+
+
+def test_slow_memo_model_falls_back_to_ai_model(monkeypatch):
+    import main
+    monkeypatch.setenv("AI_BASE_URL", "https://llm-proxy.ilstu.edu")
+    monkeypatch.setenv("AI_MODEL", "claude-sonnet")
+    calls = []
+
+    def post(url, json=None, headers=None, timeout=None):
+        calls.append((json["model"], timeout))
+        if json["model"] == "ilstu-coder":
+            raise httpx.ReadTimeout("The read operation timed out")
+        return httpx.Response(200, json={"model": json["model"], "choices": [{"message": {"content": "# Memo"}}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(ai_client.httpx, "post", post)
+    monkeypatch.setattr(main, "memo_prompt", lambda r: "write")
+    out = main.write_memo({"ticker": "CAT"})
+    assert out["text"] == "# Memo" and out["model"] == "claude-sonnet"
+    assert "ilstu-coder didn't finish" in out["fallback"]
+    assert calls[0] == ("ilstu-coder", main.MEMO_TIMEOUT)
+
+
+def test_memo_think_block_removed(monkeypatch):
+    import main
+    monkeypatch.setenv("AI_BASE_URL", "https://llm-proxy.ilstu.edu")
+    fake_server(monkeypatch, "<think>plan the memo</think>\n# Memo")
+    monkeypatch.setattr(main, "memo_prompt", lambda r: "write")
+    out = main.write_memo({"ticker": "CAT"})
+    assert out == {"text": "# Memo", "usage": {"input": 100, "output": 20}, "model": "ilstu-coder", "fallback": None}
