@@ -215,7 +215,13 @@ export type Backtest = {
 
 export type SourceFact = { value: number; concept: string; accn: string; url: string };
 
+export type TrackLine = {
+  formed: string; fiscal_year: number | null; price: number; fair_value: number;
+  verdict: "undervalued" | "fairly valued" | "overvalued"; return_12m: number; average_return_12m: number;
+};
+
 export type Valuation = {
+  track_record?: TrackLine[];
   ticker: string;
   name: string;
   available: boolean;

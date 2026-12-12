@@ -352,7 +352,9 @@ def cohort(funds, histories, day):
         if not est["available"]:
             continue
         out.append({"ticker": row["ticker"], "sector": row["sector"], "gap": est["fair_value"] / row["price"] - 1,
-                    "verdict": est["verdict"], "ret": h["adjclose"][j] / h["adjclose"][i] - 1})
+                    "verdict": est["verdict"], "ret": h["adjclose"][j] / h["adjclose"][i] - 1,
+                    "fair_value": est["fair_value"], "price": row["price"], "price_date": row["price_date"],
+                    "fiscal_year": row["fiscal_year"]})
     return out
 
 
@@ -373,13 +375,28 @@ def summarize_cohort(day, items):
     }
 
 
+def track_record(day, items, history):
+    """Each company's line for one cohort: the fair value and price that June 30 (raw close, as traded), what the
+    estimate said, and the stock's total return over the next 12 months next to the average company's.
+    Returns {ticker: [lines so far + this one]}."""
+    avg = _mean([x["ret"] for x in items])
+    out = {}
+    for x in items:
+        line = {"formed": day.isoformat(), "fiscal_year": x["fiscal_year"], "price": round(x["price"], 2),
+                "fair_value": round(x["fair_value"], 2), "verdict": x["verdict"], "return_12m": round(x["ret"], 4),
+                "average_return_12m": round(avg, 4)}
+        out[x["ticker"]] = history.get(x["ticker"], []) + [line]
+    return out
+
+
 def backtest(funds, histories):
     last_day = max(h["days"][-1] for h in histories.values())
-    cohorts = []
+    cohorts, history = [], {}
     for d in formation_dates(last_day):
         items = cohort(funds, histories, d)
         if len(items) >= MIN_COHORT:
             cohorts.append(summarize_cohort(d, items))
+            history.update(track_record(d, items, history))
     spreads = [c["spread"] for c in cohorts]
     ics = [c["rank_correlation"] for c in cohorts if c["rank_correlation"] is not None]
     under_minus_over = [c["verdicts"]["undervalued"]["return"] - c["verdicts"]["overvalued"]["return"] for c in cohorts
@@ -405,6 +422,7 @@ def backtest(funds, histories):
             "undervalued_minus_overvalued": _mean(under_minus_over), "undervalued_minus_overvalued_t": _tstat(under_minus_over),
         },
         "years": len(cohorts),
+        "history": history,
     }
 
 
@@ -444,8 +462,12 @@ def load(path):
 
 def report(fund, price, price_date, universe, price_note=""):
     """Everything the Fair Value tab shows: the estimate, each method, the peers and why, the sources, the back-test."""
+    bt = universe.get("backtest")
+    # The page gets this company's own track record, not every company's
+    track = ((bt or {}).get("history") or {}).get(fund["ticker"], [])
+    bt = {k: v for k, v in bt.items() if k != "history"} if bt else bt
     base = {"ticker": fund["ticker"], "name": fund.get("name", ""), "source": universe.get("source", SOURCE),
-            "peers_built_at": universe.get("built_at"), "backtest": universe.get("backtest"), "price_note": price_note}
+            "peers_built_at": universe.get("built_at"), "backtest": bt, "track_record": track, "price_note": price_note}
     target = build_row(fund, price, price_date)
     if target is None:
         return {**base, "available": False,

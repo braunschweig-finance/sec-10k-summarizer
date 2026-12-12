@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Backtest, Report, Valuation, ValuationMethod } from "@/lib/types";
+import type { Backtest, Report, TrackLine, Valuation, ValuationMethod } from "@/lib/types";
 import { fetchValuation } from "@/lib/api";
+import { LineChart, SERIES } from "./charts";
 
 // Fair value from comparable companies. Kept plain on purpose: one verdict, the numbers behind it, and how the method
 // has done in the past.
@@ -138,9 +139,62 @@ export function FairValuePanel({ report }: { report: Report }) {
         </p>
       </Section>
 
+      {data.track_record && data.track_record.length > 0 && <TrackRecord lines={data.track_record} />}
       <Sources v={data} />
       {data.backtest && <BacktestCard bt={data.backtest} />}
     </div>
+  );
+}
+
+/** This company in the back-test: the fair value and price each June 30, and what the stock did next. */
+function TrackRecord({ lines }: { lines: TrackLine[] }) {
+  const calls = lines.filter((l) => l.verdict !== "fairly valued");
+  const right = calls.filter((l) => (l.verdict === "undervalued") === l.return_12m > l.average_return_12m).length;
+  const pct = (v: number) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+  return (
+    <Section title="Track record for this company" note={`${lines.length} yearly estimates since ${lines[0].formed.slice(0, 4)}`}>
+      <LineChart
+        labels={lines.map((l) => l.formed.slice(0, 4))}
+        series={[
+          { name: "Fair value", color: SERIES.teal, values: lines.map((l) => l.fair_value) },
+          { name: "Share price", color: SERIES.gold, values: lines.map((l) => l.price) },
+        ]}
+        format={(v) => `$${v.toFixed(2)}`}
+        ariaLabel="Fair value estimate and share price each June 30"
+      />
+      <p className="text-sm">
+        {calls.length === 0
+          ? "Every estimate called the stock fairly valued, so there's nothing to score."
+          : `When the estimate called the stock under- or overvalued, the next 12 months went that way (beat or lagged the average company) ${right} of ${calls.length} times.`}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="text-muted">
+            <tr>
+              {["June 30", "Price", "Fair value", "Estimate said", "Next 12 months", "Average company"].map((h, i) => (
+                <th key={h} className={`py-1 font-medium ${i ? "text-right" : "text-left"}`}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.formed} className="border-t border-line">
+                <td className="py-1.5 font-mono">{l.formed}</td>
+                <td className="tnum py-1.5 text-right font-mono">${l.price.toFixed(2)}</td>
+                <td className="tnum py-1.5 text-right font-mono">${l.fair_value.toFixed(2)}</td>
+                <td className="py-1.5 text-right">{l.verdict}</td>
+                <td className={`tnum py-1.5 text-right font-mono ${l.return_12m >= l.average_return_12m ? "text-teal" : "text-rose"}`}>{pct(l.return_12m)}</td>
+                <td className="tnum py-1.5 text-right font-mono text-muted">{pct(l.average_return_12m)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">
+        Each estimate uses only the 10-Ks filed by that June 30 and that day&apos;s closing prices, the same way as the back-test below. Prices
+        are as traded that day (not adjusted for later splits); returns include dividends. Past hits don&apos;t predict future ones.
+      </p>
+    </Section>
   );
 }
 

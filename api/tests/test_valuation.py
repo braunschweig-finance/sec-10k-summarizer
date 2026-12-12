@@ -156,3 +156,23 @@ def test_wide_peer_range_is_low_confidence_and_convertibles_count_as_debt():
     assert valuation.debt_and_cash(y)[:2] == (400, 50)
     y = {"values": {"Long-term Debt (total)": hit(900), "Convertible Debt": hit(400)}}   # already inside the total
     assert valuation.debt_and_cash(y)[0] == 900
+
+
+def test_track_record_per_company():
+    items = [{"ticker": "AAA", "fiscal_year": 2025, "price": 10.0, "fair_value": 12.5, "verdict": "undervalued", "ret": 0.20},
+             {"ticker": "BBB", "fiscal_year": 2025, "price": 20.0, "fair_value": 16.0, "verdict": "overvalued", "ret": 0.00}]
+    h = valuation.track_record(date(2025, 6, 30), items, {"AAA": [{"formed": "2024-06-30"}]})
+    assert [x["formed"] for x in h["AAA"]] == ["2024-06-30", "2025-06-30"]
+    line = h["AAA"][-1]
+    assert line["fair_value"] == 12.5 and line["price"] == 10.0 and line["verdict"] == "undervalued"
+    assert line["return_12m"] == 0.2 and line["average_return_12m"] == 0.1   # (20% + 0%) / 2
+    assert len(h["BBB"]) == 1
+
+
+def test_report_carries_only_this_company_track_record():
+    universe = {"rows": [valuation.build_row(fund(t), 20.0, date(2026, 6, 30)) for t in ("P1", "P2", "P3")],
+                "backtest": {"cohorts": [], "history": {"AAA": [{"formed": "2025-06-30"}], "P1": [{"formed": "2025-06-30"}]}}}
+    r = valuation.report(fund("AAA"), 20.0, date(2026, 6, 30), universe)
+    assert r["track_record"] == [{"formed": "2025-06-30"}]
+    assert "history" not in r["backtest"]
+    assert "history" in universe["backtest"]  # the shared data isn't changed
