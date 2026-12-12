@@ -119,3 +119,20 @@ export function saveBlob(blob: Blob, filename: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export type QualityInput = { name: string; value: number; concept: string; accn: string | null; url: string | null };
+export type QualityMetric = {
+  metric: string; unit: "pct" | "x"; value: number | null; formula: string; inputs: QualityInput[]; note: string | null;
+  tax_rate?: number; invested_capital?: number | null; ebitda?: number | null; debt?: number | null; market_cap?: number;
+};
+export type Quality = {
+  available: boolean; reason?: string; ticker?: string; sector?: string | null; fiscal_year?: number; fy_end?: string;
+  price?: number; price_date?: string; price_note?: string; metrics?: QualityMetric[];
+};
+
+export async function fetchQuality(ticker: string): Promise<Quality> {
+  if (!API_URL) throw new Error("Cash quality metrics turn on once the API is online.");
+  const res = await callApi(`/api/quality/${encodeURIComponent(ticker)}`);
+  if (!res.ok) throw new Error(await errorText(res, "the cash quality metrics"));
+  return res.json();
+}

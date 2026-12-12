@@ -54,6 +54,11 @@ def build_xlsx(data):
     summary += [[f"{name}", value] for name, value in r["ratios"].items()]
     if pe and pe.get("available"):
         summary.append([f"Pay Efficiency (FY{pe['fy_end'][:4]})", pe["value"]])
+    q = data.get("quality")
+    if q and q.get("available"):
+        for m in q["metrics"]:
+            shown = "N/A" if m["value"] is None else f"{m['value']:.1f}%" if m["unit"] == "pct" else f"{m['value']:.2f}x"
+            summary.append([f"{m['metric']} (FY{q['fiscal_year']})", shown])
     summary += [["Note", n] for n in data.get("notes", [])]
     _sheet(wb, "Summary", ["Item", "Value"], summary, widths=[34, 90])
 
@@ -64,6 +69,15 @@ def build_xlsx(data):
          for name, h in r["inputs"].items()],
         {"B": M}, [24, 14, 44, 56, 24],
     )
+
+    if q and q.get("available"):
+        _sheet(
+            wb, "Cash quality",
+            ["Metric", "Value", "Formula", "Input", "Input value ($M)", "XBRL concept", "Accession", "Note"],
+            [[m["metric"], m["value"], m["formula"], i["name"], i["value"] / 1e6, i["concept"], i["accn"], m["note"] or ""]
+             for m in q["metrics"] for i in (m["inputs"] or [{"name": "", "value": 0, "concept": "", "accn": ""}])],
+            {"E": M}, [16, 10, 44, 26, 16, 56, 24, 50],
+        )
 
     if pe and pe.get("available"):
         rows = [[f"FY{y['fy_end'][:4]}", y["fy_end"], y["ceo_pay_m"], y["op_income_m"], _pct(y["pct"]), y["value"],

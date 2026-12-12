@@ -758,7 +758,7 @@ FACTS_CACHE_SIZE = 16
 def used_tags():
     return set(OP_TAGS + PRETAX_TAGS + ["InterestIncomeExpenseNet", "NoninterestIncome"]
                + [t for tags in TREND_TAGS.values() for t in tags]
-               + [t for tags in {**VALUE_FLOWS, **VALUE_BALANCES, **EXTRA_FLOWS}.values() for t in tags])
+               + [t for tags in {**VALUE_FLOWS, **VALUE_BALANCES, **EXTRA_FLOWS, **QUALITY_FLOWS}.values() for t in tags])
 
 
 FACT_UNITS = ("USD", "shares", "USD/shares")
@@ -900,6 +900,14 @@ VALUE_BALANCES = {
     "Convertible Debt": ["ConvertibleNotesPayable", "ConvertibleDebtNoncurrent", "ConvertibleLongTermNotesPayable",
                          "ConvertibleNotesPayableCurrent"],
 }
+# Cash-quality lines for quality.py (FCF margin, ROIC, debt/EBITDA, buyback yield), read with the valuation inputs
+QUALITY_FLOWS = {
+    "Operating Cash Flow": ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
+    "Capital Expenditures": ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+    "Share Repurchases": ["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity"],
+    "Income Tax Expense": ["IncomeTaxExpenseBenefit"],
+    "Pretax Income": PRETAX_TAGS,
+}
 VALUE_YEARS = 10  # enough history for the back-test, which starts in mid-2018
 
 
@@ -958,6 +966,10 @@ def valuation_year(gaap, cik, fy_end):
             filed.append(max(nii[3], nonint[3]))
     for name, tags in VALUE_BALANCES.items():
         keep(name, tenk_balance(gaap, tags, fy_end))
+    for name, tags in QUALITY_FLOWS.items():
+        val, tag, accn, _ = tenk_flow(gaap, tags, fy_end)
+        # Not added to "filed": the back-test dates each year by the lines it values with, and these aren't among them
+        values[name] = {"value": val, "concept": f"us-gaap:{tag}", "accn": accn, "url": filing_folder(cik, accn)} if val is not None else None
 
     def derived(name, label, parts):
         hits = [tenk_flow(gaap, EXTRA_FLOWS[p], fy_end) for p in parts]
