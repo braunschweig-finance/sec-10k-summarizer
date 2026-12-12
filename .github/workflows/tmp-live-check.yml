@@ -1,0 +1,15 @@
+name: tmp live check
+on: push
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          A=https://sec-terminal-api.onrender.com
+          for i in 1 2 3; do curl -s -m 90 $A/health && break; sleep 20; done; echo
+          curl -s -m 90 $A/openapi.json | python3 -c "import json,sys; p=json.load(sys.stdin)['paths']; print('quality route:', '/api/quality/{ticker}' in p)"
+          curl -s -m 90 $A/api/prebuilt-status; echo
+          curl -s -m 120 $A/api/quality/CAT | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('fiscal_year'), d.get('price'), [(m['metric'], m['value'], m['note']) for m in d.get('metrics',[])] or d)"
+          curl -s -m 120 $A/api/valuation/CAT | python3 -c "import json,sys; d=json.load(sys.stdin); t=d.get('track_record') or []; print('track', len(t), t[:2], t[-1:] ); print('fair', d.get('fair_value'), d.get('price'))"
+          curl -s -m 120 $A/api/grade/CAT | python3 -c "import json,sys; d=json.load(sys.stdin); print('grade', d.get('letter'), d.get('score'))"
+          curl -s -m 60 -o /dev/null -w "watchlist page %{http_code}\n" https://sec-10k-summarizer.vercel.app/watchlist
