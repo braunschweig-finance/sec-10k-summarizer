@@ -75,9 +75,9 @@ def describe(list_models=False):
     return out
 
 
-def chat(prompt, system=None, json_mode=False, max_tokens=None, model=None):
+def chat(prompt, system=None, json_mode=False, max_tokens=None, model=None, timeout=None):
     """Sends one prompt and returns {"text", "usage", "model", "provider"}. Temperature 0, so the same filing gives
-    the same answer each time. model overrides AI_MODEL for this one call."""
+    the same answer each time. model overrides AI_MODEL, and timeout (seconds) AI_TIMEOUT, for this one call."""
     s = settings()
     if model:
         s["model"] = model
@@ -85,7 +85,7 @@ def chat(prompt, system=None, json_mode=False, max_tokens=None, model=None):
         return _gemini(s, prompt, system)
     if not s["base_url"]:
         raise AIError("AI_BASE_URL is not set.")
-    return _openai_compatible(s, prompt, system, json_mode, max_tokens)
+    return _openai_compatible(s, prompt, system, json_mode, max_tokens, timeout or TIMEOUT)
 
 
 def _headers(s):
@@ -105,7 +105,7 @@ def first_model(s):
     return models[0]
 
 
-def _openai_compatible(s, prompt, system, json_mode, max_tokens):
+def _openai_compatible(s, prompt, system, json_mode, max_tokens, timeout=TIMEOUT):
     model = s["model"] or first_model(s)
     # Claude through a proxy (ISU's LiteLLM -> Bedrock): Sonnet 5.5 rejects temperature 0, and LiteLLM turns
     # reasoning_effort into a thinking budget that newer Claude models reject. Send it the plain request.
@@ -128,13 +128,13 @@ def _openai_compatible(s, prompt, system, json_mode, max_tokens):
         body["reasoning_effort"] = "low"
     started = time.time()
     try:
-        r = httpx.post(f"{s['base_url']}/chat/completions", json=body, headers=_headers(s), timeout=TIMEOUT)
+        r = httpx.post(f"{s['base_url']}/chat/completions", json=body, headers=_headers(s), timeout=timeout)
         optional = [k for k in ("response_format", "reasoning_effort") if k in body]
         if optional and (r.status_code == 400 or r.status_code >= 500):
             # Some servers reject json_object or reasoning_effort; the prompt asks for JSON anyway
             for k in optional:
                 body.pop(k)
-            r = httpx.post(f"{s['base_url']}/chat/completions", json=body, headers=_headers(s), timeout=TIMEOUT)
+            r = httpx.post(f"{s['base_url']}/chat/completions", json=body, headers=_headers(s), timeout=timeout)
     except httpx.HTTPError as e:
         raise AIError(f"Can't reach the AI server at {s['base_url']} ({e}). Is it running?")
     if r.status_code == 429:

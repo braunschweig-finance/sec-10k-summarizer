@@ -411,16 +411,35 @@ def memo(req: MemoRequest):
     return {**result, "cached": False}
 
 
+# ilstu-coder thinks at length and took over 10 minutes on a CAT memo (2026-12-11), so it gets this long, then the
+# memo is written by the normal AI_MODEL instead and the page says so
+MEMO_TIMEOUT = float(os.environ.get("AI_MEMO_TIMEOUT", "150"))
+
+
+def memo_text(reply):
+    # A thinking model (ilstu-coder) may put its reasoning in <think> tags before the memo; only the memo is shown
+    return re.sub(r"<think>.*?(</think>|$)", "", reply["text"] or "", flags=re.DOTALL).strip()
+
+
 def write_memo(report):
+    prompt, first, note = memo_prompt(report), ai_client.memo_model(), None
+    if first:
+        try:
+            reply = ai_client.chat(prompt, model=first, timeout=MEMO_TIMEOUT)
+            if memo_text(reply):
+                return {"text": memo_text(reply), "usage": reply["usage"], "model": reply["model"], "fallback": None}
+            note = f"{first} sent back an empty memo"
+        except ai_client.AIError as e:
+            note = f"{first} didn't finish in {MEMO_TIMEOUT:.0f}s" if "timed out" in str(e).lower() or "Timeout" in str(e) \
+                else f"{first} failed ({str(e)[:120]})"
+        print(f"[{report['ticker']}] memo: {note}; using AI_MODEL", flush=True)
     try:
-        reply = ai_client.chat(memo_prompt(report), model=ai_client.memo_model())
+        reply = ai_client.chat(prompt)
     except ai_client.AIError as e:
         raise HTTPException(429 if e.busy else 503, str(e))
-    # A thinking model (ilstu-coder) may put its reasoning in <think> tags before the memo; only the memo is shown
-    text = re.sub(r"<think>.*?(</think>|$)", "", reply["text"] or "", flags=re.DOTALL).strip()
-    if not text:
+    if not memo_text(reply):
         raise HTTPException(503, "The AI sent back an empty memo. Try again in a minute.")
-    return {"text": text, "usage": reply["usage"], "model": reply["model"]}
+    return {"text": memo_text(reply), "usage": reply["usage"], "model": reply["model"], "fallback": note}
 
 
 @app.get("/api/grade/{ticker}")
