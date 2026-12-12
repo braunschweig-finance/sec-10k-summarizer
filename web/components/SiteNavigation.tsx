@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const pages = [
   { href: "/", label: "Analyze" },
   { href: "/screener", label: "Screener" },
+  { href: "/watchlist", label: "Watchlist" },
 ];
 
 export default function SiteNavigation() {

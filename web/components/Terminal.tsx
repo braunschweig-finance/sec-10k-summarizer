@@ -13,6 +13,7 @@ import { FairValuePanel } from "./valuation";
 import { GradePanel } from "./grade";
 import { AlertsPanel } from "./alerts";
 import { VerdictCard } from "./verdict";
+import { WatchButton } from "./WatchButton";
 import { QUICK } from "@/lib/tickers";
 
 // Twelve views in five groups, so the top bar fits a phone without sideways scrolling.
@@ -237,6 +238,7 @@ export default function Terminal() {
                   </h2>
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
+                  {!report.sample && <WatchButton ticker={report.ticker} />}
                   <ExportButtons ticker={report.ticker} />
                   {report.tenk_url && (
                     <a href={report.tenk_url} target="_blank" rel="noreferrer" className="rounded-full border border-line px-4 py-2 text-sm hover:border-brass">
