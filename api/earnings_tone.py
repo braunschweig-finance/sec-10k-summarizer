@@ -6,6 +6,9 @@ How it stays checkable:
      Operations), at least 50 days apart, and their Exhibit 99.1 press release. No AI is involved in picking them.
   2. A plain word count (no AI) gives confident and cautious words per 1,000 words for each release, so the AI's
      reading can be compared with a number anyone can recompute.
+  1b. When the company also filed what was said on the earnings call (a call transcript, or prepared remarks), as
+     another EX-99 exhibit of the same 8-K or of an 8-K filed within a week after it, that text is read too and the
+     page says so. No paid transcript or news service is used: only what the company filed with SEC.
   3. The AI reads the narrative part of both releases (tables, safe-harbor and webcast boilerplate left out) and
      must quote a sentence from each release for every change it reports. Each quote is checked word for word
      against that release; a change whose quote isn't there is marked unverified.
@@ -62,6 +65,39 @@ def press_release_url(filing):
     return None
 
 
+CALL_WINDOW_DAYS = 7
+CALL_TEXT = re.compile(r"\b(?:transcript|prepared remarks|conference call remarks|earnings call|"
+                       r"question[- ]and[- ]answer session|operator:)", re.IGNORECASE)
+CALL_SCAN_CHARS = 4000
+MAX_CALL_EXHIBITS = 3
+
+
+def call_candidates(subs, release):
+    """8-Ks that could carry the call's text: the earnings 8-K itself and any 8-K filed up to a week after it."""
+    day = date.fromisoformat(release["filed"])
+    return [f for f in subs if f["form"] == "8-K" and
+            0 <= (date.fromisoformat(f["filed"]) - day).days <= CALL_WINDOW_DAYS]
+
+
+def call_text(subs, release, press_url, fetch=None, list_docs=None):
+    """(text, url) of a filed earnings call transcript or prepared remarks for this release, or (None, None).
+    An exhibit counts when its opening says it is a transcript / prepared remarks / Q&A session."""
+    fetch = fetch or filing_text.fetch_text
+    list_docs = list_docs or filing_text.documents
+    tried = 0
+    for f in call_candidates(subs, release):
+        for t, u in list_docs(f["cik"], f["accession"]):
+            if not re.match(r"EX-99", t) or u == press_url or not u.lower().endswith((".htm", ".html", ".txt")):
+                continue
+            if tried >= MAX_CALL_EXHIBITS:
+                return None, None
+            tried += 1
+            text = fetch(u)
+            if text and CALL_TEXT.search(text[:CALL_SCAN_CHARS]):
+                return text, u
+    return None, None
+
+
 def narrative(text, limit=NARRATIVE_CHARS):
     """The release's written paragraphs, without number tables or boilerplate. Outlook and guidance paragraphs are
     kept first if the release is long, then the rest in filing order up to `limit` characters."""
@@ -90,7 +126,8 @@ def word_check(text):
             "cautious_per_1000": round(len(CAUTIOUS.findall(text)) * 1000 / words, 1)}
 
 
-SYSTEM = ("You compare two quarterly earnings press releases from the same company (SEC Form 8-K, Exhibit 99.1). "
+SYSTEM = ("You compare two quarterly earnings releases from the same company (SEC Form 8-K exhibits: the press release, "
+          "and the earnings call transcript or prepared remarks when the company filed one). "
           "Use only the text given. Every quote must be copied word for word from the release it is labeled with. "
           "Reply with JSON only.")
 
@@ -101,8 +138,8 @@ GUIDANCE_CHANGES = ("raised", "lowered", "maintained", "introduced", "withdrawn"
 def prompt(name, latest, prior):
     return (
         f"Company: {name}\n\n"
-        f"LATEST release (filed {latest['filed']}):\n<<<\n{latest['narrative']}\n>>>\n\n"
-        f"PRIOR release, the quarter before (filed {prior['filed']}):\n<<<\n{prior['narrative']}\n>>>\n\n"
+        f"LATEST release (filed {latest['filed']}; {latest.get('source', 'press release')}):\n<<<\n{latest['narrative']}\n>>>\n\n"
+        f"PRIOR release, the quarter before (filed {prior['filed']}; {prior.get('source', 'press release')}):\n<<<\n{prior['narrative']}\n>>>\n\n"
         "Compare how confident management sounds in the LATEST release versus the PRIOR one, and whether financial "
         "guidance (the company's own forecast for revenue, earnings, margins or similar) changed.\n"
         "Answer with JSON:\n"
@@ -153,7 +190,8 @@ def releases(ticker):
     """The SEC part (no AI): both releases' addresses, dates and text. Runs in the API's child process."""
     import sec_core
     company = sec_core.Company(ticker)
-    latest, prior = earnings_filings(filing_text.submissions(company.cik))
+    subs = filing_text.submissions(company.cik)
+    latest, prior = earnings_filings(subs)
     if not latest:
         raise sec_core.DataUnavailable(f"{company.name} has no earnings press release (8-K, Item 2.02) in its recent SEC filings.")
     out = {"ticker": ticker.upper(), "name": company.name}
@@ -163,9 +201,17 @@ def releases(ticker):
             continue
         url = press_release_url(f)
         text = filing_text.fetch_text(url) if url else ""
+        try:
+            call, call_url = call_text(subs, f, url)
+        except Exception as e:  # the call text is extra; the press release alone still works
+            print(f"[{ticker}] call transcript lookup failed: {e!r}", flush=True)
+            call, call_url = None, None
+        # With a call transcript, half the room goes to the release and half to what was said on the call
+        both = narrative(text, NARRATIVE_CHARS // 2) + "\n" + narrative(call, NARRATIVE_CHARS // 2) if call else narrative(text)
         out[key] = {"accession": f["accession"], "filed": f["filed"], "period": f["period"], "url": url,
                     "filing_url": f"{filing_text.folder(f['cik'], f['accession'])}/{f['accession']}-index.htm",
-                    "text": text, "narrative": narrative(text), "word_check": word_check(narrative(text))}
+                    "call_url": call_url, "source": "press release + earnings call" if call else "press release",
+                    "text": text + ("\n" + call if call else ""), "narrative": both, "word_check": word_check(both)}
     if not out["latest"]["url"]:
         raise sec_core.DataUnavailable(f"{company.name}'s latest earnings 8-K has no press release exhibit (Exhibit 99).")
     return out
@@ -187,7 +233,7 @@ def compare(rel):
 
 def public(rel):
     """What the page shows about each release (the full text stays on the server)."""
-    return {k: {x: v[x] for x in ("accession", "filed", "period", "url", "filing_url", "word_check")} if v else None
+    return {k: {x: v.get(x) for x in ("accession", "filed", "period", "url", "filing_url", "call_url", "source", "word_check")} if v else None
             for k, v in rel.items() if k in ("latest", "prior")}
 
 

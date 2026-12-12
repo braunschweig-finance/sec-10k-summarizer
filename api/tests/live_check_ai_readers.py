@@ -36,6 +36,7 @@ def check_sec(t):
                 print(f"  {k}: none")
                 continue
             print(f"  {k}: 8-K filed {v['filed']} period {v['period']}  {v['url']}")
+            print(f"      source: {v['source']}  call: {v['call_url']}")
             print(f"      text {len(v['text']):,} chars, narrative {len(v['narrative']):,}, word check {v['word_check']}")
             print(f"      starts: {v['narrative'][:220]!r}")
         print(f"  tone SEC read: {secs:.1f}s, peak {mb:.0f} MB")
