@@ -84,7 +84,8 @@ def metrics(fund, price, price_date):
         if value is not None and debt is None:
             note = "No debt is tagged in the 10-K, so debt is counted as zero."
         out.append(_metric("Debt / EBITDA", "x", value, "Debt / (EBIT + D&A)",
-                           [*debt_lines, _line(year, "Operating Income"), _line(year, "Depreciation & Amortization")], note)
+                           [*[d for d in debt_lines if d and d["name"] not in ("Cash", "Short-term Investments")],
+                            _line(year, "Operating Income"), _line(year, "Depreciation & Amortization")], note)
                    | {"ebitda": ebitda, "debt": debt})
 
     # Buyback yield
